@@ -30,6 +30,12 @@ for cmd in yt-dlp ffmpeg; do
         echo "경고: '$cmd' 가 PATH에 없습니다. 다운로드/변환 기능이 실패할 수 있습니다."
     fi
 done
+if command -v yt-dlp &> /dev/null; then
+    echo "yt-dlp 버전: $(yt-dlp --version)"
+    if ! command -v deno &> /dev/null; then
+        echo "참고: PATH에 Deno가 없습니다. 별도 JS 런타임 설정이 없으면 YouTube 포맷이 제한될 수 있습니다."
+    fi
+fi
 echo ""
 
 echo "[1/2] 서버 시작 중..."

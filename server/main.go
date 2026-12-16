@@ -126,53 +126,50 @@ func parseISO8601Duration(duration string) int {
 	return hours*3600 + minutes*60 + seconds
 }
 
-// splitAtFirstAny s를 seps 중 가장 먼저 나오는 구분자 앞까지 잘라 반환한다.
-func splitAtFirstAny(s string, seps ...string) string {
-	end := len(s)
-	for _, sep := range seps {
-		if i := strings.Index(s, sep); i != -1 && i < end {
-			end = i
+// Discord의 <URL>과 [제목](URL "설명")에서는 실제 링크를 사용한다.
+func parseYouTubeURL(input string) *url.URL {
+	link := strings.TrimSpace(input)
+	if strings.HasPrefix(link, "[") && strings.HasSuffix(link, ")") {
+		if _, target, ok := strings.Cut(link, "]("); ok {
+			link, _, _ = strings.Cut(strings.TrimSpace(strings.TrimSuffix(target, ")")), " ")
 		}
 	}
-	return s[:end]
+	link = strings.TrimSuffix(strings.TrimPrefix(link, "<"), ">")
+	if !strings.Contains(link, "://") {
+		link = "https://" + link
+	}
+	u, err := url.Parse(link)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return nil
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "youtu.be" || host == "www.youtu.be" || host == "youtube.com" || strings.HasSuffix(host, ".youtube.com") {
+		return u
+	}
+	return nil
 }
 
-// extractVideoID 입력 문자열(URL 또는 ID)에서 videoID를 추출한다.
-// youtube.com/youtu.be의 서브도메인(www, m, music 등)에 관계없이 동작한다.
-// v=, youtu.be/ 패턴이 없으면 빈 문자열을 반환한다.
-func extractVideoID(input string) string {
-	if idx := strings.Index(input, "youtu.be/"); idx != -1 {
-		rest := input[idx+len("youtu.be/"):]
-		return splitAtFirstAny(rest, "?", "&", "/")
-	}
-	if idx := strings.Index(input, "v="); idx != -1 {
-		rest := input[idx+len("v="):]
-		return splitAtFirstAny(rest, "&", "?")
-	}
-	return ""
-}
+var videoIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{11}$`)
 
-// extractPlaylistID 입력 문자열에서 플레이리스트 ID(list=...)를 추출한다.
-func extractPlaylistID(input string) string {
-	reg := regexp.MustCompile(`(?:list=)([a-zA-Z0-9_-]+)`)
-	matches := reg.FindStringSubmatch(input)
-	if len(matches) <= 1 {
+func extractVideoID(u *url.URL) string {
+	path := strings.Trim(u.Path, "/")
+	id := u.Query().Get("v")
+	if strings.EqualFold(u.Hostname(), "youtu.be") || strings.EqualFold(u.Hostname(), "www.youtu.be") {
+		id = path
+	} else if kind, value, ok := strings.Cut(path, "/"); ok {
+		switch kind {
+		case "shorts", "live", "embed", "v":
+			id = value
+		}
+	}
+	if !videoIDPattern.MatchString(id) {
 		return ""
 	}
-
-	playlistID := matches[1]
-	if decoded, err := url.QueryUnescape(playlistID); err == nil {
-		playlistID = decoded
-	}
-	return strings.TrimSpace(playlistID)
+	return id
 }
 
-func hasStartRadio(input string) bool {
-	return strings.Contains(input, "start_radio=")
-}
-
-func isYoutubeURL(input string) bool {
-	return strings.Contains(input, "youtube.com") || strings.Contains(input, "youtu.be")
+func videoURL(id string) string {
+	return "https://youtu.be/" + id
 }
 
 func getTargetPCMPath(channelTitle, title string) string {
@@ -564,39 +561,8 @@ func downloadAndConvert(videoURL, targetPath string) error {
 
 	opusPath := strings.TrimSuffix(targetPath, ".pcm") + ".opus"
 
-	playerClients := []string{"android", "ios", "web"}
-	var lastErr error
-	downloadSuccess := false
-
-	for _, client := range playerClients {
-		args := []string{
-			"-x",
-			"--audio-format", "opus",
-			"--audio-quality", "0",
-			"--no-playlist",
-			"--no-part",
-			"--no-mtime",
-			"--extractor-args", fmt.Sprintf("youtube:player_client=%s", client),
-			"--no-warnings",
-			"-o", opusPath,
-			videoURL,
-		}
-
-		log.Printf("[yt-dlp] 실행 명령어 (player_client=%s): yt-dlp %s", client, strings.Join(args, " "))
-		out, err := exec.Command("yt-dlp", args...).CombinedOutput()
-		if err != nil {
-			lastErr = fmt.Errorf("download failed (player_client=%s): %v, output: %s", client, err, string(out))
-			log.Printf("[yt-dlp] 실패 (player_client=%s), 다음 클라이언트 시도...", client)
-			continue
-		}
-
-		log.Printf("[yt-dlp] 다운로드 성공 (player_client=%s)", client)
-		downloadSuccess = true
-		break
-	}
-
-	if !downloadSuccess {
-		return fmt.Errorf("모든 player client 시도 실패. 마지막 에러: %v", lastErr)
+	if err := downloadOpus(videoURL, opusPath); err != nil {
+		return err
 	}
 	defer os.Remove(opusPath)
 
@@ -605,6 +571,31 @@ func downloadAndConvert(videoURL, targetPath string) error {
 		return err
 	}
 	return os.WriteFile(targetPath, pcmData, 0644)
+}
+
+// 기본 클라이언트를 먼저 사용하고 기존 클라이언트는 실패 시에만 시도한다.
+func downloadOpus(videoURL, opusPath string) error {
+	var lastErr error
+	for _, client := range []string{"default", "android", "ios", "web"} {
+		args := []string{
+			"-x", "--audio-format", "opus", "--audio-quality", "0",
+			"--no-playlist", "--no-part", "--no-mtime", "-o", opusPath,
+		}
+		if client != "default" {
+			args = append(args, "--extractor-args", "youtube:player_client="+client)
+		}
+		out, err := exec.Command("yt-dlp", append(args, videoURL)...).CombinedOutput()
+		if err == nil {
+			log.Printf("[yt-dlp] 다운로드 성공 (player_client=%s): %s", client, videoURL)
+			return nil
+		}
+		log.Printf("[yt-dlp] 실패 (player_client=%s): %s: %v\n%s", client, videoURL, err, out)
+		if _, ok := err.(*exec.ExitError); !ok {
+			return fmt.Errorf("yt-dlp 실행 실패: %w", err)
+		}
+		lastErr = err
+	}
+	return fmt.Errorf("모든 player client 시도 실패 (%s): %w. server.log를 확인하세요", videoURL, lastErr)
 }
 
 // ensureDownloaded targetPath가 없으면 다운로드한다.
@@ -656,13 +647,7 @@ func fetchVideoMeta(videoID string) (*videoMeta, error) {
 	return meta, nil
 }
 
-// searchVideoByURL 비디오 URL/ID로 상세 정보를 가져와 PlayItem으로 변환한다 (플레이리스트 아이템용).
-func searchVideoByURL(videoURL string) (*PlayItem, error) {
-	videoID := extractVideoID(videoURL)
-	if videoID == "" {
-		videoID = videoURL
-	}
-
+func playlistItemByID(videoID string) (*PlayItem, error) {
 	meta, err := fetchVideoMeta(videoID)
 	if err != nil {
 		return nil, err
@@ -681,18 +666,7 @@ func searchVideoByURL(videoURL string) (*PlayItem, error) {
 
 // ================= HTTP 핸들러 =================
 
-// resolveVideoID 요청 입력(URL 또는 검색어)에서 처리할 videoID를 결정한다.
-// 검색어인 경우 YouTube Search API를 호출하고, 결과를 searchResults/DB에 남긴다.
-func resolveVideoID(input string) (videoID string, searchResults []VideoResult, err error) {
-	if isYoutubeURL(input) {
-		videoID = extractVideoID(input)
-		if videoID == "" {
-			// v=/youtu.be 패턴이 아니면 입력 자체를 ID로 간주
-			videoID = input
-		}
-		return videoID, nil, nil
-	}
-
+func searchVideo(input string) (videoID string, searchResults []VideoResult, err error) {
 	// 검색어로 간주하고 YouTube Search API 호출
 	resp, searchErr := youtubeService.Search.List([]string{"id", "snippet"}).
 		Q(input).
@@ -740,24 +714,31 @@ func handleProcess(w http.ResponseWriter, r *http.Request) {
 		enc.Encode(JSONResponse{Success: false, Error: "Missing query or url parameter"})
 		return
 	}
-	log.Printf("[DEBUG] 요청 수신: %s", input)
-
-	if hasStartRadio(input) {
-		enc.Encode(JSONResponse{Success: false, Error: "start_radio playlists are not supported"})
-		return
-	}
-
-	// 플레이리스트가 감지되면 (watch?v=가 같이 있어도) 플레이리스트로 처리
-	if playlistID := extractPlaylistID(input); playlistID != "" {
-		log.Printf("[DEBUG] 플레이리스트 감지: %s", playlistID)
-		handlePlaylist(w, playlistID)
-		return
-	}
-
-	videoID, searchResults, err := resolveVideoID(input)
-	if err != nil {
-		enc.Encode(JSONResponse{Success: false, Error: err.Error()})
-		return
+	var videoID string
+	var searchResults []VideoResult
+	if u := parseYouTubeURL(input); u != nil {
+		params := u.Query()
+		if params.Has("start_radio") {
+			enc.Encode(JSONResponse{Success: false, Error: "start_radio playlists are not supported"})
+			return
+		}
+		// watch URL에 list가 함께 있어도 플레이리스트를 우선한다.
+		if playlistID := params.Get("list"); playlistID != "" {
+			handlePlaylist(w, playlistID)
+			return
+		}
+		videoID = extractVideoID(u)
+		if videoID == "" {
+			enc.Encode(JSONResponse{Success: false, Error: "잘못된 YouTube 영상 링크입니다."})
+			return
+		}
+	} else {
+		var err error
+		videoID, searchResults, err = searchVideo(input)
+		if err != nil {
+			enc.Encode(JSONResponse{Success: false, Error: err.Error()})
+			return
+		}
 	}
 
 	meta, err := fetchVideoMeta(videoID)
@@ -788,8 +769,7 @@ func handleProcess(w http.ResponseWriter, r *http.Request) {
 		DBStatus:      dbStatus,
 	}
 
-	videoURL := "https://www.youtube.com/watch?v=" + meta.ID
-	if err := ensureDownloaded(videoURL, targetPath); err != nil {
+	if err := ensureDownloaded(videoURL(meta.ID), targetPath); err != nil {
 		log.Printf("[DEBUG] 다운로드/변환 실패: %v", err)
 		response.Success = false
 		response.Error = "Download/Convert failed: " + err.Error()
@@ -845,8 +825,7 @@ func handlePlaylist(w http.ResponseWriter, playlistID string) {
 				continue
 			}
 
-			videoURL := "https://www.youtube.com/watch?v=" + videoID
-			item, err := searchVideoByURL(videoURL)
+			item, err := playlistItemByID(videoID)
 			if err != nil {
 				log.Printf("[WARN] 비디오 상세 정보 가져오기 실패 (%s): %v", videoID, err)
 				continue
@@ -864,8 +843,7 @@ func handlePlaylist(w http.ResponseWriter, playlistID string) {
 
 	successCount, failCount := 0, 0
 	for i, item := range playlistItems {
-		videoURL := "https://www.youtube.com/watch?v=" + item.ID
-		if err := ensureDownloaded(videoURL, item.LocalPath); err != nil {
+		if err := ensureDownloaded(videoURL(item.ID), item.LocalPath); err != nil {
 			log.Printf("[ERROR] [%d/%d] 다운로드/변환 실패: %s - %v", i+1, len(playlistItems), item.Title, err)
 			failCount++
 			continue

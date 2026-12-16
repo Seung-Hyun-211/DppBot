@@ -151,4 +151,6 @@ curl -s "http://127.0.0.1:8080/deactivate?id=iIn_1_XDuBM"
 
 - 같은 영상에 대한 동시 요청은 파일 경로 단위 락으로 직렬화되어 중복 다운로드되지 않는다.
 - 이미 `db/<채널명>/<제목>.pcm` 파일이 있으면 다운로드를 건너뛰고 바로 그 경로를 응답한다.
-- `yt-dlp`는 403 에러 회피를 위해 `android` → `ios` → `web` player client를 순서대로 시도한다.
+- 단일 영상은 공유 링크, `watch`, `shorts`, `live`, `embed`에서 영상 ID를 추출해 `https://youtu.be/B1JRIZ_if3E` 형태로 요청한다. `si`, `t`, `#` 뒤의 값은 제외한다. `start_radio`는 거부하고 `list`가 있으면 재생목록을 우선한다.
+- `yt-dlp` 기본 설정으로 먼저 시도한다. 실패하면 `android` → `ios` → `web` 순서로 재시도한다. `run-all.sh`로 실행한 경우 각 실패의 경고와 오류는 프로젝트 루트의 `server.log`에서 확인한다.
+- 리눅스에서 포맷 오류가 계속되면 봇 실행 계정으로 `yt-dlp -v -F "https://youtu.be/B1JRIZ_if3E"`를 실행한다. 설치 방식에 맞게 yt-dlp를 업데이트하고 [공식 EJS 안내](https://github.com/yt-dlp/yt-dlp/wiki/EJS)에 따라 Deno와 EJS를 확인한다. 공식 실행 파일에는 EJS가 포함되고 pip 환경에서는 `python3 -m pip install -U "yt-dlp[default]"`로 함께 업데이트할 수 있다.
