@@ -19,9 +19,7 @@ if ! command -v go &> /dev/null; then
     echo "오류: go가 설치되어 있지 않습니다. https://go.dev/dl 에서 설치 후 다시 실행하세요."
     exit 1
 fi
-cd server
-go build -o Go-Local .
-cd "$SCRIPT_DIR"
+./server/build.sh
 echo "✓ 서버 빌드 완료: server/Go-Local"
 echo ""
 

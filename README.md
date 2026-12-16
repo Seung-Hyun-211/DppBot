@@ -19,7 +19,7 @@
 ## 요구사항
 
 - **클라이언트**: C++17, CMake 3.20+, [dpp](https://github.com/brainboxdotcc/DPP), OpenSSL
-- **서버**: Go 1.24+, MySQL, YouTube Data API v3 키, `yt-dlp`, `ffmpeg`
+- **서버**: Go 1.24+, MySQL, YouTube Data API v3 키, `ffmpeg`, `curl`, `unzip`, `sha256sum`
 
 ## 설정
 
@@ -34,7 +34,9 @@
 ./run-all.sh     # 서버를 백그라운드로 띄우고 클라이언트 실행, 종료 시 서버도 같이 정리
 ```
 
-`run-all.sh`는 `config.json`이 준비돼 있는지, 빌드가 끝났는지 확인하고, 서버가 응답할 때까지 기다린 뒤 클라이언트를 시작한다. `yt-dlp`/`ffmpeg`가 PATH에 없으면 경고만 출력하고 계속 진행한다.
+`./build-all.sh`와 `./server/build.sh`는 Linux x86_64와 aarch64에서 yt-dlp(EJS 포함)와 Deno의 최신 공식 릴리스를 확인한다. 변경된 파일은 SHA-256 검증과 실행 확인 후 `.dpp-tools/`에 설치한다. 업데이트에 실패하면 경고를 출력하고 기존 설치를 유지한다.
+
+`./run-all.sh`는 `.dpp-tools/`를 먼저 찾고, 없는 도구는 기존 PATH에서 찾는다. 시스템과 pip 설치는 변경하지 않는다. 처음 설치할 때 업데이트가 실패하면 위 요구사항과 GitHub 연결을 확인한 후 다시 빌드한다.
 
 ### 따로 빌드하고 싶을 때
 
@@ -45,7 +47,7 @@ cmake --build build-linux
 # 또는 ./auto-build.sh, ./build.sh, ./quick-build.sh, ./clean-build.sh
 
 # 서버만
-cd server && go build -o Go-Local .
+./server/build.sh
 ```
 
 서버 API 사용법은 [server/README.md](server/README.md) 참고.

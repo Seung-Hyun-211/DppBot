@@ -25,6 +25,7 @@ if [ ! -f "server/config.json" ]; then
     exit 1
 fi
 
+export PATH="$SCRIPT_DIR/.dpp-tools:$PATH"
 for cmd in yt-dlp ffmpeg; do
     if ! command -v "$cmd" &> /dev/null; then
         echo "경고: '$cmd' 가 PATH에 없습니다. 다운로드/변환 기능이 실패할 수 있습니다."

@@ -36,7 +36,7 @@ go build -o Go-Local .
 ./Go-Local
 ```
 
-또는 `./build.sh` (Linux), `build-windows.bat` / `build-linux.bat`(Windows에서 각 플랫폼용 빌드).
+Linux에서 [다운로드 도구 업데이트](../README.md#빌드--실행-한-번에)까지 하려면 `server/`에서 `./build.sh`를 실행한다. 서버만 실행할 때는 `PATH="$PWD/../.dpp-tools:$PATH" ./Go-Local`로 시작한다. Windows 빌드는 `build-windows.bat` 또는 `build-linux.bat`을 사용한다.
 
 실행하면 다음이 출력된다:
 
@@ -153,4 +153,4 @@ curl -s "http://127.0.0.1:8080/deactivate?id=iIn_1_XDuBM"
 - 이미 `db/<채널명>/<제목>.pcm` 파일이 있으면 다운로드를 건너뛰고 바로 그 경로를 응답한다.
 - 단일 영상은 공유 링크, `watch`, `shorts`, `live`, `embed`에서 영상 ID를 추출해 `https://youtu.be/B1JRIZ_if3E` 형태로 요청한다. `si`, `t`, `#` 뒤의 값은 제외한다. `start_radio`는 거부하고 `list`가 있으면 재생목록을 우선한다.
 - `yt-dlp` 기본 설정으로 먼저 시도한다. 실패하면 `android` → `ios` → `web` 순서로 재시도한다. `run-all.sh`로 실행한 경우 각 실패의 경고와 오류는 프로젝트 루트의 `server.log`에서 확인한다.
-- 리눅스에서 포맷 오류가 계속되면 봇 실행 계정으로 `yt-dlp -v -F "https://youtu.be/B1JRIZ_if3E"`를 실행한다. 설치 방식에 맞게 yt-dlp를 업데이트하고 [공식 EJS 안내](https://github.com/yt-dlp/yt-dlp/wiki/EJS)에 따라 Deno와 EJS를 확인한다. 공식 실행 파일에는 EJS가 포함되고 pip 환경에서는 `python3 -m pip install -U "yt-dlp[default]"`로 함께 업데이트할 수 있다.
+- 리눅스에서 포맷 오류가 계속되면 프로젝트 루트에서 `PATH="$PWD/.dpp-tools:$PATH" yt-dlp -v -F "https://youtu.be/B1JRIZ_if3E"`를 실행한다. [공식 EJS 안내](https://github.com/yt-dlp/yt-dlp/wiki/EJS)에 따라 Deno와 EJS를 확인한다.

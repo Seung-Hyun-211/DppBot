@@ -21,6 +21,7 @@ vcpkg_installed/
 *.ilk
 
 # Go 서버 빌드 산출물
+/.dpp-tools/
 server/Go-Local
 server/Go-Local-linux
 

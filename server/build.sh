@@ -1,13 +1,10 @@
 #!/bin/bash
-# Linux에서 빌드하는 스크립트
-
-echo "Building for Linux..."
+set -e
+cd "$(dirname "${BASH_SOURCE[0]}")"
 go build -o Go-Local .
 
-if [ $? -eq 0 ]; then
-    echo "Build successful! Output: Go-Local"
-    chmod +x Go-Local
-else
-    echo "Build failed!"
-    exit 1
-fi
+for tool in yt-dlp deno; do
+    if ! bash update-tool.sh "$tool"; then
+        echo "경고: $tool 업데이트 실패. 실행 시 기존 설치가 있으면 사용합니다." >&2
+    fi
+done
